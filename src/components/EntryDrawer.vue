@@ -211,6 +211,11 @@ const amountCurrency = computed(() => (kind.value === 'transfer' ? fromCur.value
 
 // ── Prefill ────────────────────────────────────────────────────────────
 /** Fill the form from a rebuilt transaction: everything (edit) or only the habits (payee). */
+/**
+ * Fill the form from an entry: all of it when editing (`full`), only the category and the split
+ * when a known payee is typed. The accounts and the currency stay as chosen: a payee can be paid
+ * from any account.
+ */
 function apply(r: FormInput, full: boolean) {
   const i = r.input
   if (full) {
@@ -223,8 +228,10 @@ function apply(r: FormInput, full: boolean) {
     if (i.id) form.id = i.id
   }
   if (r.kind === 'expense') {
-    form.source = r.input.source
-    form.currency = r.input.currency
+    if (full) {
+      form.source = r.input.source
+      form.currency = r.input.currency
+    }
     const lines = r.input.lines?.length ? r.input.lines : [{ account: r.input.category, amount: r.input.amount }]
     // the first non-person line is "Me" (the category); other lines keep their account
     const persons = new Set([...L.personAccounts.value.map((p) => p.account), ...L.forPeople.value.map((p) => p.account)])
@@ -238,22 +245,22 @@ function apply(r: FormInput, full: boolean) {
       form.splitAmounts = Object.fromEntries(lines.map((l) => [l === meLine ? ME : l.account, new Decimal(l.amount).toFixed(2)]))
       form.debited = r.input.debited ? new Decimal(r.input.debited).toFixed(2) : ''
     }
-    touchedCurrency.value = true
+    if (full) touchedCurrency.value = true
   } else if (r.kind === 'income') {
-    form.source = r.input.account
     form.category = r.input.category
-    form.currency = r.input.currency
-    if (full) form.amount = new Decimal(r.input.amount).toFixed(2)
-  } else {
+    if (full) {
+      form.source = r.input.account
+      form.currency = r.input.currency
+      form.amount = new Decimal(r.input.amount).toFixed(2)
+    }
+  } else if (full) {
     form.source = r.input.from
     form.to = r.input.to
     form.currency = r.input.currency
     form.toCurrency = r.input.toCurrency ?? ''
-    if (full) {
-      form.amount = new Decimal(r.input.amount).toFixed(2)
-      form.toAmount = r.input.toAmount ? new Decimal(r.input.toAmount).toFixed(2) : ''
-      form.fee = r.input.fee ? new Decimal(r.input.fee).toFixed(2) : ''
-    }
+    form.amount = new Decimal(r.input.amount).toFixed(2)
+    form.toAmount = r.input.toAmount ? new Decimal(r.input.toAmount).toFixed(2) : ''
+    form.fee = r.input.fee ? new Decimal(r.input.fee).toFixed(2) : ''
   }
   categoryTouched.value = true
   form.showDetails = form.forWhom.length > 1 || form.forWhom[0] !== ME || !!form.fee
@@ -264,7 +271,7 @@ function pickPayee(p: string) {
   const r = lastByPayee.value.get(p)
   if (r && r.kind === kind.value) apply(r, false)
 }
-// typed payee → the habits of that payee, unless a category was already chosen
+// typed payee → the category used with that payee last time, unless one was already chosen
 function onPayee() {
   const r = lastByPayee.value.get(form.payee.trim())
   if (r && r.kind === kind.value && !categoryTouched.value) apply(r, false)
