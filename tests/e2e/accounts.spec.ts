@@ -76,10 +76,9 @@ test('chart of accounts: add a category in a group, edit it (name, group, archiv
   await page.getByRole('option', { name: 'New group…' }).click()
   await page.getByRole('textbox', { name: 'New group name' }).fill(`Animals ${n}`)
   await page.getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(page.getByText('Category added').first()).toBeVisible()
-  const after = read('accounts.journal')
-  expect(after).toMatch(new RegExp(`^account expenses:animals-${slugN} {2,}; type: X, label: Animals ${n}$`, 'm'))
-  expect(after).toMatch(new RegExp(`^account expenses:animals-${slugN}:vet-${slugN} {2,}; type: X, label: Vet ${n}$`, 'm'))
+  // the toast of the first category may still be on screen: wait for the file itself
+  await expect.poll(() => read('accounts.journal')).toMatch(new RegExp(`^account expenses:animals-${slugN}:vet-${slugN} {2,}; type: X, label: Vet ${n}$`, 'm'))
+  expect(read('accounts.journal')).toMatch(new RegExp(`^account expenses:animals-${slugN} {2,}; type: X, label: Animals ${n}$`, 'm'))
   await expect(expenses.getByRole('treeitem', { name: new RegExp(`Animals ${n}`) }).first()).toBeVisible()
   await page.screenshot({ path: info.outputPath('chart.png'), fullPage: true })
 })

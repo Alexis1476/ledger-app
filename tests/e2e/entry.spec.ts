@@ -120,6 +120,17 @@ test('payee prefill, split, then edit and undo', async ({ page }, info) => {
   await expect(drawer.getByText('Restaurants', { exact: true })).toHaveCount(2) // tile + selected category
   await drawer.getByRole('button', { name: 'Cancel' }).click()
 
+  // …but never the account: the one chosen stays, whatever account was used with that payee
+  await page.goto('/?new=expense')
+  drawer = page.getByRole('dialog')
+  await drawer.getByRole('combobox', { name: 'Paid with' }).click()
+  await page.getByRole('option', { name: 'Neo CHF', exact: true }).click()
+  await drawer.getByPlaceholder('Payee').fill('Bistro')
+  await drawer.getByPlaceholder('Payee').blur()
+  await expect(drawer.getByText('Restaurants', { exact: true })).toHaveCount(2)
+  await expect(drawer.getByRole('combobox', { name: 'Paid with' })).toContainText('Neo CHF')
+  await drawer.getByRole('button', { name: 'Cancel' }).click()
+
   // split 10 for me / 20 for Max
   await page.goto('/?new=expense')
   drawer = page.getByRole('dialog')
