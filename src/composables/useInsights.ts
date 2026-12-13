@@ -1,6 +1,7 @@
 import { computed, reactive, watch } from 'vue'
-import { cashFlow, monthlyFlows, netWorthSeries } from '@/ledger/analytics'
-import { breakdown, change, filterFlows, groupOf, PERIODS, periodMonths, previousMonths, seriesMonths, sumFlows, topSeries, totals, within, type PeriodKey } from '@/ledger/insights'
+import type { Flow } from '@/ledger/analytics'
+import { cashFlow, dailyFlows, dailyWorthSeries, monthlyFlows, netWorthSeries } from '@/ledger/analytics'
+import { breakdown, bucketFlows, change, filterFlows, groupOf, PERIODS, periodMonths, previousMonths, sumFlows, timeBuckets, topSeries, totals, within, type PeriodKey } from '@/ledger/insights'
 import { isAssetType } from '@/ledger/reports'
 import type { Transaction } from '@/ledger/types'
 import { today } from '@/lib/format'
@@ -103,9 +104,11 @@ export function useInsights() {
   const thisMonth = computed(() => today().slice(0, 7))
   const firstMonth = computed(() => store.journal.transactions.reduce((m, t) => (t.date.slice(0, 7) < m ? t.date.slice(0, 7) : m), thisMonth.value))
   const months = computed(() => periodMonths(settings.period, thisMonth.value, firstMonth.value))
-  /** the charts over time need a few points: a short period is widened for them */
-  const timeMonths = computed(() => seriesMonths(months.value))
-  const widened = computed(() => timeMonths.value.length !== months.value.length)
+  /** the charts over time cover exactly the period: per day, per week or per month depending on its length */
+  const time = computed(() => timeBuckets(months.value, today()))
+  const step = computed(() => time.value.step)
+  /** the keys of the points over time (months, or the first day of each day / week) */
+  const timeKeys = computed(() => time.value.buckets.map((b) => b.key))
 
   // filters that still make sense for the data (an account or category may have been renamed)
   const accounts = computed(() => settings.accounts.filter((a) => L.assetAccounts.value.some((x) => x.name === a)))
@@ -122,6 +125,14 @@ export function useInsights() {
   /** every expense of the scope, then only the filtered categories */
   const allExpenses = computed(() => monthlyFlows(store.journal, L.typeOf, 'X', refC.value, store.prices, include))
   const expenses = computed(() => (categories.value.length ? filterFlows(allExpenses.value, keepCategory) : allExpenses.value))
+  /** the same flows over time: the monthly ones, or the daily ones summed per day / week */
+  const timeFlows = (type: 'X' | 'R', monthly: Map<string, Flow>) =>
+    step.value === 'month' ? monthly : bucketFlows(dailyFlows(store.journal, L.typeOf, type, refC.value, store.prices, include), time.value.buckets)
+  const timeIncome = computed(() => timeFlows('R', income.value))
+  const timeExpenses = computed(() => {
+    const all = timeFlows('X', allExpenses.value)
+    return categories.value.length ? filterFlows(all, keepCategory) : all
+  })
 
   /**
    * With a category filter the page is about those categories only: income, net and net worth
@@ -139,23 +150,24 @@ export function useInsights() {
       ...t,
       /** spending vs the same number of months just before, in % */
       change: before ? change(t.expenses, before) : undefined,
+      /** spending per day (a period drawn per day) or per month, on average */
+      average: step.value === 'day' ? { per: 'day' as const, value: t.expenses.div(Math.max(1, time.value.buckets.length)) } : { per: 'month' as const, value: t.monthly },
       /** part of all the spending of the period, in % (with a category filter) */
       share: focused.value && all.gt(0) ? t.expenses.div(all).times(100).toDecimalPlaces(0).toNumber() : undefined
     }
   })
   const spending = computed(() => breakdown(expenses.value, months.value, level.value, 7))
-  const flow = computed(() => cashFlow(income.value, expenses.value, timeMonths.value))
+  const flow = computed(() => cashFlow(timeIncome.value, timeExpenses.value, timeKeys.value))
+  const inWorth = (a: string) =>
+    accounts.value.length ? accounts.value.includes(a) : (scope.value === 'all' ? isAssetType(L.typeOf(a)) : mine(a)) || L.typeOf(a) === 'L'
+  /** worth at the end of each month, or of each day / week (its last day) */
   const netWorth = computed(() =>
-    netWorthSeries(
-      store.journal,
-      (a) => (accounts.value.length ? accounts.value.includes(a) : (scope.value === 'all' ? isAssetType(L.typeOf(a)) : mine(a)) || L.typeOf(a) === 'L'),
-      timeMonths.value,
-      refC.value,
-      store.prices
-    )
+    step.value === 'month'
+      ? netWorthSeries(store.journal, inWorth, timeKeys.value, refC.value, store.prices)
+      : dailyWorthSeries(store.journal, inWorth, time.value.buckets.map((b) => b.end), refC.value, store.prices)
   )
-  /** spending month by month: the largest groups (or categories) of the period, and the rest */
-  const overTime = computed(() => topSeries(expenses.value, timeMonths.value, level.value, TREND_TOP))
+  /** spending over time: the largest groups (or categories) of the period, and the rest */
+  const overTime = computed(() => topSeries(timeExpenses.value, timeKeys.value, level.value, TREND_TOP))
 
   /** a name for a group or a category */
   const label = (key: string) => (groups.value.includes(key) && !L.expenseCategories.value.includes(key) ? L.groupLabel(key) : L.style(key).label)
@@ -199,8 +211,8 @@ export function useInsights() {
     settings,
     refC,
     months,
-    timeMonths,
-    widened,
+    step,
+    timeKeys,
     summary,
     spending,
     flow,

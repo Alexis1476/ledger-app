@@ -98,3 +98,31 @@ test('insights: a category filter narrows the spending, and can be removed', asy
   await page.getByRole('button', { name: 'Remove filter Food' }).click()
   await expect.poll(rows).toBe(before)
 })
+
+test('insights: the charts over time cover the chosen period, per day, week or month', async ({ page }) => {
+  await connect(page)
+  await page.goto('/insights')
+  await expect(page.getByRole('img', { name: 'Income and expenses per month' })).toBeVisible()
+  const period = async (name: string) => {
+    await page.getByRole('combobox', { name: 'Period' }).click()
+    await page.getByRole('option', { name }).click()
+  }
+  const sub = (title: string) => page.locator('section', { has: page.getByRole('heading', { name: title }) }).locator('p').first()
+
+  // this month: the days of this month, never the last 6 months
+  await period('This month')
+  await expect(page.getByRole('img', { name: 'Income and expenses per day' })).toBeVisible()
+  await expect(page.getByRole('img', { name: /over the last \d+ days$/ })).toBeVisible()
+  for (const t of ['Income vs expenses', 'Net worth over time', 'Spending over time']) await expect(sub(t)).toHaveText(/^This month · per day · /)
+  await expect(page.getByText(/Last 6 months/)).toHaveCount(0)
+
+  // three months: per week
+  await period('Last 3 months')
+  await expect(page.getByRole('img', { name: 'Income and expenses per week' })).toBeVisible()
+  await expect(sub('Income vs expenses')).toHaveText(/^Last 3 months · per week · /)
+
+  // longer: per month
+  await period('Last 12 months')
+  await expect(page.getByRole('img', { name: 'Income and expenses per month' })).toBeVisible()
+  await expect(page.getByRole('img', { name: /over the last 12 months$/ })).toBeVisible()
+})

@@ -31,16 +31,15 @@ const filtersOpen = ref(false)
 const customizeOpen = ref(false)
 
 const refC = computed(() => I.refC.value)
-const withYear = computed(() => I.timeMonths.value.length > 12)
-/** what a chart over time covers (a short period is widened for it) */
-const timeLabel = computed(() => (I.widened.value ? `Last ${I.timeMonths.value.length} months` : PERIOD_LABEL[S.period]))
-const subtitle = (id: ChartId) => (id === 'summary' || id === 'spending' ? PERIOD_LABEL[S.period] : timeLabel.value)
+const withYear = computed(() => I.step.value === 'month' && I.timeKeys.value.length > 12)
+/** every chart covers the period; the ones over time also say their step (per day, week or month) */
+const subtitle = (id: ChartId) => (id === 'summary' || id === 'spending' ? PERIOD_LABEL[S.period] : `${PERIOD_LABEL[S.period]} · per ${I.step.value}`)
 /** with a category filter, the page is about those categories: the titles say so */
 const focusName = computed(() => (I.categories.value.length === 1 ? I.label(I.categories.value[0]) : 'the filtered categories'))
 const title = (id: ChartId) => {
   if (!I.focused.value) return CHARTS[id].title
   if (id === 'summary') return `Spending on ${focusName.value}`
-  if (id === 'cashflow') return 'Spending per month'
+  if (id === 'cashflow') return `Spending per ${I.step.value}`
   return CHARTS[id].title
 }
 
@@ -147,8 +146,8 @@ const signed = (n?: number) => (n === undefined ? '—' : `${n > 0 ? '+' : ''}${
                   <dd class="md-title-large tabular font-medium">{{ money(I.summary.value.expenses, undefined, 0) }}</dd>
                 </div>
                 <div>
-                  <dt class="md-body-small text-muted">Per month</dt>
-                  <dd class="md-title-large tabular font-medium">{{ money(I.summary.value.monthly, undefined, 0) }}</dd>
+                  <dt class="md-body-small text-muted">Per {{ I.summary.value.average.per }}</dt>
+                  <dd class="md-title-large tabular font-medium">{{ money(I.summary.value.average.value, undefined, 0) }}</dd>
                   <dd class="md-body-small text-muted">on average</dd>
                 </div>
                 <div>
@@ -249,12 +248,12 @@ const signed = (n?: number) => (n === undefined ? '—' : `${n > 0 ? '+' : ''}${
 
               <!-- Income vs expenses -->
               <template v-else-if="id === 'cashflow'">
-                <CashFlowChart class="mt-3" :rows="I.flow.value" :currency="refC" :type="S.types.cashflow === 'lines' ? 'lines' : 'bars'" :with-year="withYear" :expenses-only="I.focused.value" />
+                <CashFlowChart class="mt-3" :rows="I.flow.value" :currency="refC" :type="S.types.cashflow === 'lines' ? 'lines' : 'bars'" :with-year="withYear" :expenses-only="I.focused.value" :step="I.step.value" />
               </template>
 
               <!-- Net worth over time -->
               <template v-else-if="id === 'networth'">
-                <NetWorthChart class="mt-3" :points="I.netWorth.value" :currency="refC" :type="S.types.networth === 'bars' ? 'bars' : 'area'" :with-year="withYear" :name="I.accounts.value.length ? 'Selected accounts' : 'Net worth'" />
+                <NetWorthChart class="mt-3" :points="I.netWorth.value" :currency="refC" :type="S.types.networth === 'bars' ? 'bars' : 'area'" :with-year="withYear" :step="I.step.value" :name="I.accounts.value.length ? 'Selected accounts' : 'Net worth'" />
                 <p v-if="I.accounts.value.length" class="mt-2 md-body-small text-muted">Only the filtered accounts.</p>
               </template>
 
@@ -264,13 +263,14 @@ const signed = (n?: number) => (n === undefined ? '—' : `${n > 0 ? '+' : ''}${
                 <template v-else>
                   <TrendChart
                     class="mt-3"
-                    :months="I.timeMonths.value"
+                    :months="I.timeKeys.value"
+                    :step="I.step.value"
                     :series="trendRows.map((r) => ({ name: r.name, values: r.values, color: r.chart }))"
                     :currency="refC"
                     :type="S.types.trend === 'lines' ? 'lines' : 'stacked'"
                     :with-year="withYear"
                   />
-                  <!-- the legend, with what each one cost over these months -->
+                  <!-- the legend, with what each one cost over the period -->
                   <ul class="mt-2 space-y-1" aria-label="Legend">
                     <li v-for="r in trendRows" :key="r.name" class="flex items-center gap-3 px-1 py-1 md-body-medium">
                       <span class="size-3 shrink-0 rounded-full" :style="{ backgroundColor: r.color }" aria-hidden="true" />
