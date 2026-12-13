@@ -1,19 +1,24 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { NetWorthPoint } from '@/ledger/analytics'
+import type { DayWorthPoint, NetWorthPoint } from '@/ledger/analytics'
 import { cssVar, useIsDark } from '@/composables/useDashboard'
 import { Decimal } from '@/ledger/decimal'
 import { money } from '@/lib/format'
-import { animationOn, compact, monthTick, VChart } from './echarts'
+import { animationOn, compact, dayTick, monthTick, VChart } from './echarts'
 
 /**
- * Net worth at month ends: one series (no legend; the card title and hero number label it).
- * `area`: 2px line, 20% area. `bars`: one bar per month.
+ * Net worth at month ends (or day ends): one series (no legend; the card title and hero number
+ * label it). `area`: 2px line, 20% area. `bars`: one bar per month (or day).
  */
-const props = withDefaults(defineProps<{ points: NetWorthPoint[]; currency: string; name?: string; type?: 'area' | 'bars'; withYear?: boolean }>(), {
-  name: 'Net worth',
-  type: 'area'
-})
+const props = withDefaults(
+  defineProps<{ points: NetWorthPoint[] | DayWorthPoint[]; currency: string; name?: string; type?: 'area' | 'bars'; withYear?: boolean }>(),
+  {
+    name: 'Net worth',
+    type: 'area'
+  }
+)
+const byDay = computed(() => props.points.length > 0 && 'date' in props.points[0])
+const tick = (p: NetWorthPoint | DayWorthPoint) => ('date' in p ? dayTick(p.date) : monthTick(p.month, props.withYear))
 const dark = useIsDark()
 
 const option = computed(() => {
@@ -37,7 +42,7 @@ const option = computed(() => {
     xAxis: {
       type: 'category',
       boundaryGap: props.type === 'bars',
-      data: props.points.map((p) => monthTick(p.month, props.withYear)),
+      data: props.points.map(tick),
       axisTick: { show: false },
       axisLine: { lineStyle: { color: cssVar('--app-grid') } },
       axisLabel: { color: text, interval: 'auto' }
@@ -71,6 +76,6 @@ const option = computed(() => {
 <template>
   <!-- fixed height on a wrapper: vue-echarts' unlayered CSS sets height:100% on its element -->
   <div class="h-44 w-full">
-    <VChart :option="option" autoresize role="img" :aria-label="`${name} over the last ${points.length} months`" />
+    <VChart :option="option" autoresize role="img" :aria-label="`${name} over the last ${points.length} ${byDay ? 'days' : 'months'}`" />
   </div>
 </template>

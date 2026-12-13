@@ -27,6 +27,12 @@ export function monthTick(ym: string, withYear = false): string {
   return withYear ? `${monthShort(ym)} ${ym.slice(2, 4)}` : monthShort(ym)
 }
 
+/** Axis label of a day: "13 Dec". */
+export function dayTick(date: string): string {
+  const [y, m, d] = date.split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}
+
 /** No chart animation when the user asked the OS for reduced motion. */
 export function animationOn(): boolean {
   return !(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)
