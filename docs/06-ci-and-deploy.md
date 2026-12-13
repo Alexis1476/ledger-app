@@ -26,7 +26,7 @@ Workers with static assets, no server code:
 ```jsonc
 // wrangler.jsonc
 {
-  "name": "ledger",
+  "name": "ledger-app",
   "compatibility_date": "2026-11-01",
   "assets": {
     "directory": "./dist",
