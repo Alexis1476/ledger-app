@@ -51,3 +51,31 @@ test('home accounts: the eye of a bank opens all its pockets as one account', as
   await pockets.getByRole('link', { name: 'Details of Cash EUR' }).click()
   await expect(page).toHaveURL(/\/accounts\/assets%3Acash%3Aeur$/)
 })
+
+test('home chart: by day shows the last 30 days, by month the last 12 months, and the choice stays', async ({ page }) => {
+  await page.goto('/settings')
+  await page.getByRole('button', { name: 'Connect & load' }).click()
+  await expect(page).toHaveURL(/\/$/)
+  const period = page.getByRole('radiogroup', { name: 'Chart period' })
+  await expect(period.getByRole('radio', { name: 'By month' })).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByRole('img', { name: /over the last 12 months$/ })).toBeVisible()
+  await period.getByRole('radio', { name: 'By day' }).click()
+  await expect(page.getByText('Last 30 days')).toBeVisible()
+  await expect(page.getByRole('img', { name: /over the last 30 days$/ })).toBeVisible()
+  // remembered on this device
+  await page.reload()
+  await expect(page.getByRole('radiogroup', { name: 'Chart period' }).getByRole('radio', { name: 'By day' })).toHaveAttribute('aria-checked', 'true')
+})
+
+test('home chart: the By day / By month buttons stay in place when switching', async ({ page }) => {
+  await page.goto('/settings')
+  await page.getByRole('button', { name: 'Connect & load' }).click()
+  await expect(page).toHaveURL(/\/$/)
+  const period = page.getByRole('radiogroup', { name: 'Chart period' })
+  await expect(period).toBeVisible()
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'))
+  const before = await period.boundingBox()
+  await period.getByRole('radio', { name: 'By day' }).click()
+  await page.waitForTimeout(500)
+  expect(await period.boundingBox()).toEqual(before)
+})

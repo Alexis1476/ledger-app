@@ -12,7 +12,8 @@ import TxRow from '@/components/TxRow.vue'
 import { useEntry } from '@/composables/useEntry'
 import ScopeToggle from '@/components/ScopeToggle.vue'
 import DueRow from '@/components/DueRow.vue'
-import { useDashboard } from '@/composables/useDashboard'
+import { DAYS, useDashboard, useWorthPeriod } from '@/composables/useDashboard'
+import SegmentedChoice from '@/components/SegmentedChoice.vue'
 import { useSchedules, type DueItem } from '@/composables/useSchedules'
 import { useScope } from '@/composables/useScope'
 import { useBudgets } from '@/composables/useBudgets'
@@ -49,7 +50,16 @@ const budget = computed(() => B.status(B.thisMonth.value))
 /** a new ledger: nothing recorded yet besides the opening balances */
 const fresh = computed(() => store.journal.transactions.every((t) => t.payee === 'Opening balance'))
 /** a chart that would only draw a flat line says nothing */
-const flat = computed(() => D.netWorth.value.every((p) => p.value.eq(D.netWorth.value[0]?.value ?? 0)))
+const isFlat = (pts: { value: Decimal }[]) => pts.every((p) => p.value.eq(pts[0]?.value ?? 0))
+const flat = computed(() => isFlat(D.netWorth.value))
+/** the worth chart: one point per day (last 30 days) or per month end (last 12 months) */
+const period = useWorthPeriod()
+const periodOptions = [
+  { value: 'day', label: 'By day' },
+  { value: 'month', label: 'By month' }
+] as const
+const worthPoints = computed(() => (period.value === 'day' ? D.netWorthDaily.value : D.netWorth.value))
+const worthFlat = computed(() => (period.value === 'day' ? isFlat(D.netWorthDaily.value) : flat.value))
 /** the headline number rolls to its new value (first load, My money ↔ All, a new entry) */
 const worthShown = useCountUp(() => D.worth.value.value)
 const entry = useEntry()
@@ -200,7 +210,20 @@ const hasFlows = computed(() => D.flow.value.some((r) => !r.income.isZero() || !
                 </p>
               </div>
             </div>
-            <NetWorthChart v-if="D.netWorth.value.length > 3 && !flat" :points="D.netWorth.value" :currency="refC" :name="D.worth.value.label" class="mt-3" />
+            <template v-if="D.netWorth.value.length > 3 && !flat">
+              <div class="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                <!-- both captions share one cell: the row wraps the same way in both modes -->
+                <span class="grid text-xs opacity-70">
+                  <span class="col-start-1 row-start-1" :class="period === 'day' ? '' : 'invisible'" :aria-hidden="period !== 'day'">Last {{ DAYS }} days</span>
+                  <span class="col-start-1 row-start-1" :class="period === 'month' ? '' : 'invisible'" :aria-hidden="period !== 'month'">Last 12 months</span>
+                </span>
+                <!-- fixed width: the buttons do not move when the check mark changes sides -->
+                <SegmentedChoice v-model="period" :options="periodOptions" label="Chart period" class="ml-auto w-64 max-w-full" />
+              </div>
+              <NetWorthChart v-if="!worthFlat" :points="worthPoints" :currency="refC" :name="D.worth.value.label" class="mt-2" />
+              <!-- same height as the chart: switching does not move the cards below -->
+              <p v-else class="mt-2 h-44 grid place-items-center text-sm opacity-70">No change over the last {{ DAYS }} days.</p>
+            </template>
           </UCard>
 
           <!-- Balance sheet: in my accounts (kept for people / free), owed to me, debts -->

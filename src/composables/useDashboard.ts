@@ -1,5 +1,5 @@
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { cashFlow, lastMonths, monthlyFlows, netWorthSeries, topAccounts } from '@/ledger/analytics'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { cashFlow, dailyWorthSeries, lastDays, lastMonths, monthlyFlows, netWorthSeries, topAccounts } from '@/ledger/analytics'
 import { Decimal, ZERO } from '@/ledger/decimal'
 import { isAssetType } from '@/ledger/reports'
 import type { Transaction } from '@/ledger/types'
@@ -81,15 +81,10 @@ export function useDashboard() {
 
   const flow = computed(() => cashFlow(income.value, expenses.value, months6.value))
 
-  const netWorth = computed(() =>
-    netWorthSeries(
-      store.journal,
-      (a) => (scope.value === 'all' ? isAssetType(L.typeOf(a)) : mine(a)) || L.typeOf(a) === 'L',
-      months12.value,
-      ref_.value,
-      store.prices
-    )
-  )
+  const inWorth = (a: string) => (scope.value === 'all' ? isAssetType(L.typeOf(a)) : mine(a)) || L.typeOf(a) === 'L'
+  const netWorth = computed(() => netWorthSeries(store.journal, inWorth, months12.value, ref_.value, store.prices))
+  /** the same worth at the end of each of the last 30 days (computed only when the chart shows it) */
+  const netWorthDaily = computed(() => dailyWorthSeries(store.journal, inWorth, lastDays(today(), DAYS), ref_.value, store.prices))
   const netWorthDelta = computed(() => {
     const s = netWorth.value
     if (s.length < 2) return undefined
@@ -99,5 +94,34 @@ export function useDashboard() {
   /** headline: my money (without the pockets kept for people) or the whole net worth */
   const worth = computed(() => (scope.value === 'all' ? { label: 'Net worth', value: L.netWorth.value.total } : { label: 'My money', value: L.myWorth.value.total }))
 
-  return { thisMonth, month, topCategories, flow, netWorth, netWorthDelta, worth, include }
+  return { thisMonth, month, topCategories, flow, netWorth, netWorthDaily, netWorthDelta, worth, include }
+}
+
+/** Days drawn by the Home worth chart "By day". */
+export const DAYS = 30
+
+/** The Home worth chart: one point per day (last 30 days) or per month end (last 12 months). */
+export type WorthPeriod = 'day' | 'month'
+const PERIOD_KEY = 'ledger.home.chart'
+
+function readPeriod(): WorthPeriod {
+  try {
+    return localStorage.getItem(PERIOD_KEY) === 'day' ? 'day' : 'month'
+  } catch {
+    return 'month'
+  }
+}
+
+const worthPeriod = ref<WorthPeriod>(readPeriod())
+watch(worthPeriod, (v) => {
+  try {
+    localStorage.setItem(PERIOD_KEY, v)
+  } catch {
+    // storage unavailable (private mode): the choice lasts for this session
+  }
+})
+
+/** By day / by month for the Home worth chart, remembered on this device. */
+export function useWorthPeriod() {
+  return worthPeriod
 }
