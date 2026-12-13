@@ -104,12 +104,42 @@ export function netWorthSeries(
   ref: string,
   db: PriceDB
 ): NetWorthPoint[] {
+  return worthAt(journal, inNetWorth, months.map(monthEnd), ref, db).map(({ value, missing }, k) => ({ month: months[k], value, missing }))
+}
+
+export interface DayWorthPoint {
+  /** YYYY-MM-DD */
+  date: string
+  /** value in ref at the end of the day */
+  value: Decimal
+  /** commodities without any rate (excluded from value) */
+  missing: string[]
+}
+
+/** Same as netWorthSeries, at the end of each day (valued with the rate of that day). */
+export function dailyWorthSeries(
+  journal: Pick<Journal, 'transactions'>,
+  inNetWorth: (account: string) => boolean,
+  days: string[],
+  ref: string,
+  db: PriceDB
+): DayWorthPoint[] {
+  return worthAt(journal, inNetWorth, days, ref, db).map(({ value, missing }, k) => ({ date: days[k], value, missing }))
+}
+
+/** Worth at the end of each date of `ends` (YYYY-MM-DD, oldest first). */
+function worthAt(
+  journal: Pick<Journal, 'transactions'>,
+  inNetWorth: (account: string) => boolean,
+  ends: string[],
+  ref: string,
+  db: PriceDB
+): { value: Decimal; missing: string[] }[] {
   const txs = sortByDate(journal.transactions)
   const byC = new Map<string, Decimal>()
-  const out: NetWorthPoint[] = []
+  const out: { value: Decimal; missing: string[] }[] = []
   let i = 0
-  for (const month of months) {
-    const end = monthEnd(month)
+  for (const end of ends) {
     for (; i < txs.length && txs[i].date <= end; i++) {
       const amounts = postingAmounts(txs[i])
       txs[i].postings.forEach((p, k) => {
@@ -125,9 +155,15 @@ export function netWorthSeries(
       if (r) value = value.plus(q.times(r))
       else missing.push(c)
     }
-    out.push({ month, value, missing })
+    out.push({ value, missing })
   }
   return out
+}
+
+/** Consecutive days (YYYY-MM-DD) ending with `last`, oldest first. */
+export function lastDays(last: string, n: number): string[] {
+  const [y, m, d] = last.split('-').map(Number)
+  return Array.from({ length: n }, (_, k) => new Date(Date.UTC(y, m - 1, d - (n - 1 - k))).toISOString().slice(0, 10))
 }
 
 export function monthEnd(month: string): string {

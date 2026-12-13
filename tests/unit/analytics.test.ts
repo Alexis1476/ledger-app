@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cashFlow, lastMonths, monthEnd, monthlyFlows, netWorthSeries, topAccounts, valueAt } from '../../src/ledger/analytics'
+import { cashFlow, dailyWorthSeries, lastDays, lastMonths, monthEnd, monthlyFlows, netWorthSeries, topAccounts, valueAt } from '../../src/ledger/analytics'
 import { Decimal } from '../../src/ledger/decimal'
 import { parseFile } from '../../src/ledger/parser'
 import { accountType, buildPriceDB } from '../../src/ledger/reports'
@@ -49,8 +49,27 @@ describe('analytics', () => {
     expect(netWorthSeries(j, inNW, ['2026-01'], 'CHF', db)[0].value.toFixed(2)).toBe('0.00')
   })
 
-  it('month helpers', () => {
+  it('daily worth: the value at the end of each day, same as the month end on the last day', () => {
+    const j = parseFile(
+      '2026-01-30 * a\n    assets:cash:chf  100.00 CHF\n    income:salary  -100.00 CHF\n\n' +
+        '2026-02-01 * b\n    expenses:food  30.00 CHF\n    assets:cash:chf  -30.00 CHF\n'
+    )
+    const inCash = (a: string) => a.startsWith('assets:')
+    const days = lastDays('2026-02-02', 5)
+    expect(dailyWorthSeries(j, inCash, days, 'CHF', db).map((p) => [p.date, p.value.toFixed(2)])).toEqual([
+      ['2026-01-29', '0.00'],
+      ['2026-01-30', '100.00'],
+      ['2026-01-31', '100.00'],
+      ['2026-02-01', '70.00'],
+      ['2026-02-02', '70.00']
+    ])
+    expect(netWorthSeries(j, inCash, ['2026-01'], 'CHF', db)[0].value.toFixed(2)).toBe('100.00')
+  })
+
+  it('month and day helpers', () => {
     expect(lastMonths('2026-02', 3)).toEqual(['2025-12', '2026-01', '2026-02'])
     expect(monthEnd('2028-02')).toBe('2028-02-29')
+    expect(lastDays('2028-03-01', 3)).toEqual(['2028-02-28', '2028-02-29', '2028-03-01'])
+    expect(lastDays('2026-01-01', 2)).toEqual(['2025-12-31', '2026-01-01'])
   })
 })
