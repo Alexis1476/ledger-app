@@ -12,7 +12,7 @@ export function valueAt(a: Amount, ref: string, date: string, db: PriceDB): Deci
 }
 
 export interface Flow {
-  /** YYYY-MM */
+  /** YYYY-MM (or the day YYYY-MM-DD for daily flows, the first day of a stretch for bucketed ones) */
   month: string
   /** account → value in ref (expenses positive, income positive) */
   byAccount: Map<string, Decimal>
@@ -32,6 +32,30 @@ export function monthlyFlows(
   db: PriceDB,
   include: (tx: Transaction) => boolean = () => true
 ): Map<string, Flow> {
+  return flowsBy(journal, typeOf, type, ref, db, include, (date) => date.slice(0, 7))
+}
+
+/** Same as monthlyFlows, per day (keyed YYYY-MM-DD). */
+export function dailyFlows(
+  journal: Pick<Journal, 'transactions'>,
+  typeOf: (account: string) => AccountType | undefined,
+  type: 'X' | 'R',
+  ref: string,
+  db: PriceDB,
+  include: (tx: Transaction) => boolean = () => true
+): Map<string, Flow> {
+  return flowsBy(journal, typeOf, type, ref, db, include, (date) => date)
+}
+
+function flowsBy(
+  journal: Pick<Journal, 'transactions'>,
+  typeOf: (account: string) => AccountType | undefined,
+  type: 'X' | 'R',
+  ref: string,
+  db: PriceDB,
+  include: (tx: Transaction) => boolean,
+  keyOf: (date: string) => string
+): Map<string, Flow> {
   const out = new Map<string, Flow>()
   const sign = type === 'R' ? -1 : 1
   for (const tx of journal.transactions) {
@@ -42,7 +66,7 @@ export function monthlyFlows(
       for (const a of amounts[i]) {
         const v = valueAt(a, ref, tx.date, db)
         if (!v) continue
-        const month = tx.date.slice(0, 7)
+        const month = keyOf(tx.date)
         let f = out.get(month)
         if (!f) out.set(month, (f = { month, byAccount: new Map(), total: ZERO }))
         const q = v.times(sign)
@@ -64,6 +88,7 @@ export function lastMonths(last: string, n: number): string[] {
 }
 
 export interface CashFlowRow {
+  /** YYYY-MM, or the first day (YYYY-MM-DD) of a day or week */
   month: string
   income: Decimal
   expenses: Decimal

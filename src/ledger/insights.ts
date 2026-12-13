@@ -1,4 +1,4 @@
-import { lastMonths, type CashFlowRow, type Flow } from './analytics'
+import { lastMonths, monthEnd, type CashFlowRow, type Flow } from './analytics'
 import { Decimal, ZERO } from './decimal'
 
 /**
@@ -43,9 +43,56 @@ export function periodMonths(key: PeriodKey, thisMonth: string, first: string = 
   }
 }
 
-/** A chart over time needs a few points: a period shorter than `min` months is widened to it. */
-export function seriesMonths(months: string[], min = 6): string[] {
-  return months.length >= 3 || !months.length ? months : lastMonths(months[months.length - 1], min)
+/** The step of the charts over time: one point per day, per week or per month. */
+export type Step = 'day' | 'week' | 'month'
+
+export interface Bucket {
+  /** the month (YYYY-MM), or the first day (YYYY-MM-DD) of a day or a week */
+  key: string
+  /** first and last day covered (YYYY-MM-DD) */
+  start: string
+  end: string
+}
+
+/**
+ * The points of a chart over time, covering exactly the months of the period (never more):
+ * per day up to 2 months, per week up to 4, per month beyond. Days and weeks stop at `today`
+ * (nothing to draw in the future); weeks are 7-day stretches from the first day of the period,
+ * so the first and last ones are not cut by a calendar week.
+ */
+export function timeBuckets(months: string[], today: string): { step: Step; buckets: Bucket[] } {
+  if (!months.length) return { step: 'month', buckets: [] }
+  if (months.length > 4) return { step: 'month', buckets: months.map((m) => ({ key: m, start: `${m}-01`, end: monthEnd(m) })) }
+  const step: Step = months.length <= 2 ? 'day' : 'week'
+  const first = `${months[0]}-01`
+  const lastEnd = monthEnd(months[months.length - 1])
+  const last = today < lastEnd ? (today < first ? first : today) : lastEnd
+  const size = step === 'day' ? 1 : 7
+  const buckets: Bucket[] = []
+  for (let start = first; start <= last; start = addDays(start, size)) {
+    const end = addDays(start, size - 1)
+    buckets.push({ key: start, start, end: end < last ? end : last })
+  }
+  return { step, buckets }
+}
+
+function addDays(date: string, n: number): string {
+  const [y, m, d] = date.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10)
+}
+
+/** Daily flows summed into buckets (keyed by bucket); days outside every bucket are left out. */
+export function bucketFlows(daily: Map<string, Flow>, buckets: Bucket[]): Map<string, Flow> {
+  const out = new Map<string, Flow>()
+  for (const [day, f] of daily) {
+    const b = buckets.find((x) => x.start <= day && day <= x.end)
+    if (!b) continue
+    let g = out.get(b.key)
+    if (!g) out.set(b.key, (g = { month: b.key, byAccount: new Map(), total: ZERO }))
+    for (const [a, v] of f.byAccount) g.byAccount.set(a, (g.byAccount.get(a) ?? ZERO).plus(v))
+    g.total = g.total.plus(f.total)
+  }
+  return out
 }
 
 /** The same number of months just before a period (to compare with it). */

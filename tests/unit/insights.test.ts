@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cashFlow, type Flow } from '../../src/ledger/analytics'
 import { Decimal } from '../../src/ledger/decimal'
-import { breakdown, change, filterFlows, groupOf, periodMonths, previousMonths, seriesMonths, sumFlows, topSeries, totals, trend, within } from '../../src/ledger/insights'
+import { breakdown, bucketFlows, change, filterFlows, groupOf, periodMonths, previousMonths, sumFlows, timeBuckets, topSeries, totals, trend, within } from '../../src/ledger/insights'
 
 const flow = (month: string, by: Record<string, string>): [string, Flow] => {
   const byAccount = new Map(Object.entries(by).map(([a, v]) => [a, new Decimal(v)]))
@@ -29,10 +29,47 @@ describe('periodMonths', () => {
     expect(periodMonths('all', '2026-02', '2026-02')).toEqual(['2026-02'])
     expect(periodMonths('all', '2026-02', '2027-01')).toEqual(['2026-02']) // a future-dated entry does not break it
   })
-  it('a chart over time is widened when the period is too short', () => {
-    expect(seriesMonths(['2026-11'])).toHaveLength(6)
-    expect(seriesMonths(['2026-11'])[5]).toBe('2026-11')
-    expect(seriesMonths(months)).toEqual(months)
+})
+
+describe('timeBuckets: the charts over time cover exactly the period', () => {
+  it('this month: one point per day, up to today', () => {
+    const t = timeBuckets(['2026-12'], '2026-12-13')
+    expect(t.step).toBe('day')
+    expect(t.buckets).toHaveLength(13)
+    expect(t.buckets[0]).toEqual({ key: '2026-12-01', start: '2026-12-01', end: '2026-12-01' })
+    expect(t.buckets[12].key).toBe('2026-12-13')
+  })
+  it('a past month: every day of it; two months: still per day', () => {
+    expect(timeBuckets(['2028-02'], '2028-05-01').buckets).toHaveLength(29)
+    const t = timeBuckets(['2026-01', '2026-02'], '2026-02-10')
+    expect([t.step, t.buckets.length]).toEqual(['day', 41])
+  })
+  it('three months: 7-day weeks from the first day, the last one cut at today', () => {
+    const t = timeBuckets(['2026-10', '2026-11', '2026-12'], '2026-12-13')
+    expect(t.step).toBe('week')
+    expect(t.buckets[0]).toEqual({ key: '2026-10-01', start: '2026-10-01', end: '2026-10-07' })
+    expect(t.buckets.at(-1)).toEqual({ key: '2026-12-10', start: '2026-12-10', end: '2026-12-13' })
+    expect(t.buckets).toHaveLength(11)
+  })
+  it('more than four months: per month, exactly the months of the period', () => {
+    const six = periodMonths('6m', '2026-12')
+    const t = timeBuckets(six, '2026-12-13')
+    expect(t.step).toBe('month')
+    expect(t.buckets.map((b) => b.key)).toEqual(six)
+    expect(t.buckets[0]).toEqual({ key: '2026-07', start: '2026-07-01', end: '2026-07-31' })
+  })
+  it('daily flows summed per week; days outside the period are left out', () => {
+    const daily = new Map([
+      flow('2026-09-30', { 'expenses:food:groceries': '99' }),
+      flow('2026-10-01', { 'expenses:food:groceries': '10' }),
+      flow('2026-10-07', { 'expenses:housing:rent': '900' }),
+      flow('2026-10-08', { 'expenses:food:groceries': '5' })
+    ])
+    const { buckets } = timeBuckets(['2026-10', '2026-11', '2026-12'], '2026-12-13')
+    const weekly = bucketFlows(daily, buckets)
+    expect([...weekly.keys()]).toEqual(['2026-10-01', '2026-10-08'])
+    expect(weekly.get('2026-10-01')!.total.toString()).toBe('910')
+    expect(weekly.get('2026-10-08')!.byAccount.get('expenses:food:groceries')!.toString()).toBe('5')
   })
 })
 
