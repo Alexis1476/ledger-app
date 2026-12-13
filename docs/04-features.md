@@ -82,8 +82,11 @@ savings rate), Spending by category (ranked bars or donut; by group or by catego
 expenses (bars or lines), Net worth over time (area or bars), Spending over time (the four
 largest groups of the period and "Other", month by month; stacked bars or lines; nothing to pick).
 
-- Period: this month, last 3 / 6 / 12 months, this year, last year, all time. The charts over
-  time show at least 6 months when the period is shorter.
+- Period: this month, last 3 / 6 / 12 months, this year, last year, all time. Every chart covers
+  exactly the period (never more). The charts over time pick their step from its length: per day
+  up to 2 months (this month: day 1 to today), per week up to 4 months (7-day stretches from the
+  first day), per month beyond; the subtitle says it ("This month · per day"). With a category
+  filter the summary's average follows the step too (per day / per month).
 - Filters, for the whole page: accounts (replaces the My money / All choice) and expense
   categories. Tapping a group in "Spending by category" filters the page on it.
 - With a category filter every chart is about those categories only: the summary becomes spent,
