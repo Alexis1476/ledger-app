@@ -4,21 +4,29 @@ import type { DayWorthPoint, NetWorthPoint } from '@/ledger/analytics'
 import { cssVar, useIsDark } from '@/composables/useDashboard'
 import { Decimal } from '@/ledger/decimal'
 import { money } from '@/lib/format'
-import { animationOn, compact, dayTick, monthTick, VChart } from './echarts'
+import { animationOn, axisLabels, compact, VChart, type Step } from './echarts'
 
 /**
  * Net worth at month ends (or day ends): one series (no legend; the card title and hero number
  * label it). `area`: 2px line, 20% area. `bars`: one bar per month (or day).
  */
 const props = withDefaults(
-  defineProps<{ points: NetWorthPoint[] | DayWorthPoint[]; currency: string; name?: string; type?: 'area' | 'bars'; withYear?: boolean }>(),
+  defineProps<{
+    points: NetWorthPoint[] | DayWorthPoint[]
+    currency: string
+    name?: string
+    type?: 'area' | 'bars'
+    withYear?: boolean
+    /** day points that each close a week: say so (default: day for day points, month otherwise) */
+    step?: Step
+  }>(),
   {
     name: 'Net worth',
-    type: 'area'
+    type: 'area',
+    step: undefined
   }
 )
-const byDay = computed(() => props.points.length > 0 && 'date' in props.points[0])
-const tick = (p: NetWorthPoint | DayWorthPoint) => ('date' in p ? dayTick(p.date) : monthTick(p.month, props.withYear))
+const step = computed<Step>(() => props.step ?? (props.points.length > 0 && 'date' in props.points[0] ? 'day' : 'month'))
 const dark = useIsDark()
 
 const option = computed(() => {
@@ -26,6 +34,12 @@ const option = computed(() => {
   const color = cssVar('--app-series-1')
   const text = cssVar('--ui-text-muted')
   const data = props.points.map((p) => p.value.toDecimalPlaces(2).toNumber())
+  // a week's point is its last day: the tooltip names that day
+  const labels = axisLabels(
+    props.points.map((p) => ('date' in p ? p.date : p.month)),
+    step.value === 'month' ? 'month' : 'day',
+    props.withYear
+  )
   return {
     aria: { enabled: true },
     animation: animationOn(),
@@ -42,10 +56,10 @@ const option = computed(() => {
     xAxis: {
       type: 'category',
       boundaryGap: props.type === 'bars',
-      data: props.points.map(tick),
+      data: labels.full,
       axisTick: { show: false },
       axisLine: { lineStyle: { color: cssVar('--app-grid') } },
-      axisLabel: { color: text, interval: 'auto' }
+      axisLabel: { color: text, interval: 'auto', formatter: (_: string, i: number) => labels.short[i] }
     },
     yAxis: {
       type: 'value',
@@ -76,6 +90,6 @@ const option = computed(() => {
 <template>
   <!-- fixed height on a wrapper: vue-echarts' unlayered CSS sets height:100% on its element -->
   <div class="h-44 w-full">
-    <VChart :option="option" autoresize role="img" :aria-label="`${name} over the last ${points.length} ${byDay ? 'days' : 'months'}`" />
+    <VChart :option="option" autoresize role="img" :aria-label="`${name} over the last ${points.length} ${step}s`" />
   </div>
 </template>

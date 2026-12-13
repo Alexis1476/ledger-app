@@ -4,10 +4,13 @@ import type { CashFlowRow } from '@/ledger/analytics'
 import { cssVar, useIsDark } from '@/composables/useDashboard'
 import { Decimal } from '@/ledger/decimal'
 import { money } from '@/lib/format'
-import { animationOn, compact, monthTick, VChart } from './echarts'
+import { animationOn, axisLabels, compact, VChart, type Step } from './echarts'
 
-/** Income vs expenses per month: two categorical series (slot 1 blue, slot 2 orange), one axis. */
-const props = withDefaults(defineProps<{ rows: CashFlowRow[]; currency: string; type?: 'bars' | 'lines'; withYear?: boolean; expensesOnly?: boolean }>(), { type: 'bars' })
+/** Income vs expenses per month (or day, week): two categorical series (slot 1 blue, slot 2 orange), one axis. */
+const props = withDefaults(defineProps<{ rows: CashFlowRow[]; currency: string; type?: 'bars' | 'lines'; withYear?: boolean; expensesOnly?: boolean; step?: Step }>(), {
+  type: 'bars',
+  step: 'month'
+})
 const dark = useIsDark()
 
 const option = computed(() => {
@@ -17,6 +20,11 @@ const option = computed(() => {
     { name: 'Income', key: 'income' as const, color: cssVar('--app-series-1') },
     { name: 'Expenses', key: 'expenses' as const, color: cssVar('--app-series-2') }
   ].filter((s) => !props.expensesOnly || s.key === 'expenses')
+  const labels = axisLabels(
+    props.rows.map((r) => r.month),
+    props.step,
+    props.withYear
+  )
   return {
     aria: { enabled: true },
     animation: animationOn(),
@@ -34,10 +42,10 @@ const option = computed(() => {
     xAxis: {
       type: 'category',
       boundaryGap: props.type !== 'lines',
-      data: props.rows.map((r) => monthTick(r.month, props.withYear)),
+      data: labels.full,
       axisTick: { show: false },
       axisLine: { lineStyle: { color: cssVar('--app-grid') } },
-      axisLabel: { color: text }
+      axisLabel: { color: text, formatter: (_: string, i: number) => labels.short[i] }
     },
     yAxis: {
       type: 'value',
@@ -57,6 +65,6 @@ const option = computed(() => {
 <template>
   <!-- fixed height on a wrapper: vue-echarts' unlayered CSS sets height:100% on its element -->
   <div class="h-56 w-full">
-    <VChart :option="option" autoresize role="img" :aria-label="expensesOnly ? 'Spending per month' : 'Income and expenses per month'" />
+    <VChart :option="option" autoresize role="img" :aria-label="`${expensesOnly ? 'Spending' : 'Income and expenses'} per ${step}`" />
   </div>
 </template>

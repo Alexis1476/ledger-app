@@ -3,22 +3,27 @@ import { computed } from 'vue'
 import { cssVar, useIsDark } from '@/composables/useDashboard'
 import { Decimal } from '@/ledger/decimal'
 import { money } from '@/lib/format'
-import { animationOn, compact, monthTick, VChart } from './echarts'
+import { animationOn, axisLabels, compact, VChart, type Step } from './echarts'
 
 /**
  * A few categories month by month, on one axis. Each series takes the next categorical slot,
  * in the order given (at most four); a series may bring its own color ("Other": a neutral). `lines`: 2px lines; `stacked`: bars stacked, 2px apart.
  * The legend with the totals is drawn by the page (the colors alone do not carry the names).
  */
-const props = withDefaults(defineProps<{ months: string[]; series: { name: string; values: Decimal[]; color?: string }[]; currency: string; type?: 'lines' | 'stacked'; withYear?: boolean }>(), {
-  type: 'lines'
-})
+const props = withDefaults(
+  defineProps<{ months: string[]; series: { name: string; values: Decimal[]; color?: string }[]; currency: string; type?: 'lines' | 'stacked'; withYear?: boolean; step?: Step }>(),
+  {
+    type: 'lines',
+    step: 'month'
+  }
+)
 const dark = useIsDark()
 
 const option = computed(() => {
   void dark.value // re-read the CSS variables when the color mode changes
   const text = cssVar('--ui-text-muted')
   const surface = cssVar('--app-card')
+  const labels = axisLabels(props.months, props.step, props.withYear)
   return {
     aria: { enabled: true },
     animation: animationOn(),
@@ -35,10 +40,10 @@ const option = computed(() => {
     xAxis: {
       type: 'category',
       boundaryGap: props.type === 'stacked',
-      data: props.months.map((m) => monthTick(m, props.withYear)),
+      data: labels.full,
       axisTick: { show: false },
       axisLine: { lineStyle: { color: cssVar('--app-grid') } },
-      axisLabel: { color: text }
+      axisLabel: { color: text, formatter: (_: string, i: number) => labels.short[i] }
     },
     yAxis: {
       type: 'value',
@@ -59,6 +64,6 @@ const option = computed(() => {
 <template>
   <!-- fixed height on a wrapper: vue-echarts' unlayered CSS sets height:100% on its element -->
   <div class="h-56 w-full">
-    <VChart :option="option" autoresize role="img" :aria-label="`${series.map((s) => s.name).join(', ')} per month`" />
+    <VChart :option="option" autoresize role="img" :aria-label="`${series.map((s) => s.name).join(', ')} per ${step}`" />
   </div>
 </template>
