@@ -67,6 +67,7 @@ Target: record an expense in under 10 seconds.
 | Chart | Shows | Phase |
 | --- | --- | --- |
 | Balance trend | Total and per-account balance over time, in CHF | 2 |
+| Home worth trend | Under the headline (My money / Net worth): **By day** = the value at the end of each of the last 30 days, **By month** = at the end of each of the last 12 months. The choice is kept in `localStorage` (`ledger.home.chart`), per device. "vs last month" stays month to month | done |
 | My money vs kept for people | Home stats (month, categories, cash flow, "My money" trend) count only transactions touching my own pockets; the balance sheet splits kept for people / free | 2 |
 | Spending structure | Expenses by category over a period (donut + list) | 2 |
 | Cash flow | Income vs expenses per month | 2 |
